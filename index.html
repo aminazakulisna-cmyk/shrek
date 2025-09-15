@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Shrek Schedule Tracker — Offline PWA</title>
+  <meta name="theme-color" content="#2f6f2f">
+  <style>
+    :root{
+      --bg:#214d21;--panel:rgba(12,40,12,0.75);--light-green:#dff7d7;--pink:#f7c9e0;--shrek-green:#2f8f2f;
+    }
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:var(--bg); color:var(--light-green); -webkit-font-smoothing:antialiased}
+    .app{max-width:1100px;margin:16px auto;padding:18px;border-radius:14px;background:linear-gradient(180deg, rgba(12,40,12,0.85), rgba(8,30,8,0.85));box-shadow:0 20px 40px rgba(0,0,0,0.6);position:relative}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    h1{margin:0;font-size:20px;display:flex;gap:10px;align-items:center}
+    .ears{position:absolute;left:12px;top:6px;width:110px;opacity:0.98}
+    .content{display:flex;gap:14px}
+    .left{flex:1}
+    .right{width:520px;background:rgba(20,60,20,0.45);padding:12px;border-radius:10px}
+    .days{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}
+    .day-btn{padding:8px 10px;border-radius:10px;font-weight:800;background:transparent;color:var(--light-green);border:2px solid rgba(255,255,255,0.03)}
+    .day-btn.active{background:var(--pink);color:#184218}
+    .slot{display:flex;gap:12px;align-items:flex-start;background:rgba(12,40,12,0.35);padding:12px;border-radius:10px;margin-bottom:10px}
+    .time-btn{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--pink);color:#184218;font-weight:900}
+    textarea{width:100%;border-radius:8px;padding:8px;background:#183a18;color:var(--light-green);border:1px solid rgba(255,255,255,0.04)}
+    .photo{width:140px;height:90px;border-radius:8px;object-fit:cover;background:#184218;display:block}
+    table{width:100%;border-collapse:separate;border-spacing:8px}
+    th{color:var(--pink);text-align:left}
+    td{padding:6px 8px;border-radius:8px}
+    .train{background:rgba(80,160,80,0.6)}
+    .foodrest{font-weight:800}
+    .pink{color:var(--pink)}
+    .install-btn{background:var(--pink);color:#184218;padding:8px 10px;border-radius:8px;border:none;font-weight:800}
+    footer{margin-top:12px;color:#bfe8b5;font-size:13px}
+    @media(max-width:980px){.content{flex-direction:column}.right{width:100%}}
+    .shrek-svg{filter:drop-shadow(0 8px 20px rgba(0,0,0,0.6))}
+  </style>
+</head>
+<body>
+  <div class="app" id="app" role="application" aria-label="Shrek Schedule Tracker">
+    <!-- Stylized ears SVG (original stylized art, not copyrighted movie frames) -->
+    <svg class="ears shrek-svg" viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#6dbf6d"/><stop offset="1" stop-color="#2f8f2f"/></linearGradient></defs>
+      <g fill="url(#g1)">
+        <path d="M15 45c6-18 26-28 40-18 10 7 4 24-4 30-10 8-44 8-36-12z"/>
+        <path d="M140 50c8-20 26-30 40-20 8 6 6 20 0 28-10 12-44 6-40-8z"/>
+      </g>
+    </svg>
+
+    <header>
+      <h1>🟢 <span style="font-size:18px">Shrek Schedule Tracker</span> <span style="font-size:16px">🧌</span></h1>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button id="installBtn" class="install-btn" title="Встановити додаток на головний екран">Встановити (geethug)</button>
+        <button id="toggleEars" class="install-btn" style="background:#1b4b1b;color:var(--light-green)">Вуха ON</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="left">
+        <div class="days" id="days" role="tablist" aria-label="Дні тижня"></div>
+        <div id="slots" aria-live="polite"></div>
+      </div>
+
+      <div class="right">
+        <h2 style="font-size:18px;font-weight:900;margin:0 0 8px 0">Тижневий розклад</h2>
+        <div style="overflow:auto;">
+          <table id="weekTable" role="table" aria-label="Тижневий розклад">
+            <thead>
+              <tr><th class="pink">Час / День</th></tr>
+            </thead>
+            <tbody id="weekBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px;color:#bfe8b5">Порада: meal-prep у вихідний, домашнє завдання в ранковий блок, блогу — дві короткі сесії.</div>
+      </div>
+    </div>
+
+    <footer>Додаток працює офлайн. Фото зберігаються локально. Містить стилізовані ілюстрації у стилі Шрека (офіційні кадри не використовуються).</footer>
+  </div>
+
+<script>
+// ================= DATA (всі дані використано) =================
+const DEFAULT_SCHEDULE = {
+  monday: [
+    { time: '7:30–8:30', label: 'Сніданок + коротка прогулянка', meta: 'food' },
+    { time: '9:00–15:30', label: 'Навчання (20–30 хв перерви)', meta: 'study' },
+    { time: '15:30–16:00', label: 'Перекус / дорога', meta: 'food' },
+    { time: '16:00–21:00', label: 'Робота', meta: 'work' },
+    { time: '21:00–21:30', label: 'Вечеря', meta: 'food' },
+    { time: '21:30–22:30', label: 'Відпочинок / телефон / блог', meta: 'rest' },
+  ],
+  tuesday: [], wednesday: [], thursday: [], friday: [],
+  saturday: [
+    { time: '9:00–9:30', label: 'Сніданок', meta: 'food' },
+    { time: '10:00–12:30', label: 'Домашнє завдання (2.5 год)', meta: 'study' },
+    { time: '13:00–14:00', label: 'Тренування', meta: 'train' },
+    { time: '14:00–19:00', label: 'Робота (гнучко)', meta: 'work' },
+    { time: '19:00–20:00', label: 'Прогулянка', meta: 'rest' },
+    { time: '20:00–22:00', label: 'Відпочинок / блог', meta: 'rest' },
+  ],
+  sunday: [
+    { time: '9:00–9:30', label: 'Сніданок', meta: 'food' },
+    { time: '10:00–11:00', label: 'Тренування або довга прогулянка', meta: 'train' },
+    { time: '11:30–15:00', label: 'Робота (гнучко)', meta: 'work' },
+    { time: '15:00–16:00', label: 'Обід і легкий відпочинок', meta: 'food' },
+    { time: '16:00–19:00', label: 'Блог / планування контенту', meta: 'blog' },
+    { time: '19:00–21:00', label: 'Вільний час', meta: 'rest' },
+  ],
+};
+['tuesday','wednesday','thursday','friday'].forEach(k=>{ DEFAULT_SCHEDULE[k]=JSON.parse(JSON.stringify(DEFAULT_SCHEDULE.monday)); });
+
+const STORAGE_KEY = 'shrek_schedule_tracker_v3_offline';
+
+// ================= Persistence functions =================
+function loadState(){
+  try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw) return JSON.parse(raw); }catch(e){}
+  const schedule = {};
+  Object.entries(DEFAULT_SCHEDULE).forEach(([day, arr])=>{
+    schedule[day] = arr.map((it, idx)=>({ id:`${day}-${idx}`, time: it.time, label: it.label, meta: it.meta, done:false, notes:'', emoji:'🐴', photo:null }));
+  });
+  return { schedule, createdAt: Date.now() };
+}
+function saveState(s){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }catch(e){} }
+
+let state = loadState();
+
+// ================ UI rendering ================
+const days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
+let selectedDay = (new Date()).toLocaleDateString('en-US',{weekday:'long'}).toLowerCase();
+if(!days.includes(selectedDay)) selectedDay='monday';
+
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+function renderDays(){
+  const container = document.getElementById('days'); container.innerHTML='';
+  days.forEach(d=>{
+    const btn = document.createElement('button');
+    btn.className='day-btn'+(d===selectedDay? ' active':'');
+    btn.textContent = capitalize(d) + ((d==='saturday'||d==='sunday')? ' 🐱':'');
+    btn.onclick = ()=>{ selectedDay=d; render(); };
+    container.appendChild(btn);
+  });
+}
+
+function toggleDone(day,id){ const item = state.schedule[day].find(x=>x.id===id); if(item){ item.done=!item.done; item.emoji = item.done? '🐉':'🐴'; saveState(state); render(); } }
+function setNotes(day,id,txt){ const item = state.schedule[day].find(x=>x.id===id); if(item){ item.notes=txt; saveState(state); } }
+function setPhoto(day,id,dataURL){ const item = state.schedule[day].find(x=>x.id===id); if(item){ item.photo=dataURL; saveState(state); render(); } }
+
+function renderSlots(){
+  const container = document.getElementById('slots'); container.innerHTML='';
+  const list = state.schedule[selectedDay];
+  list.forEach(item=>{
+    const wrap = document.createElement('div'); wrap.className='slot';
+    const left = document.createElement('div'); left.style.width='140px';
+    const timeBtn = document.createElement('button'); timeBtn.className='time-btn';
+    timeBtn.innerHTML = `<span style="font-size:18px">${item.emoji}</span><span style='color:${'#f7c9e0'};font-weight:900;margin-left:4px'>${item.time} 🧌</span>`;
+    timeBtn.onclick = ()=> toggleDone(selectedDay,item.id);
+    left.appendChild(timeBtn);
+    wrap.appendChild(left);
+
+    const mid = document.createElement('div'); mid.style.flex='1';
+    const title = document.createElement('div'); title.style.display='flex'; title.style.justifyContent='space-between'; title.style.marginBottom='6px';
+    const tleft = document.createElement('div'); const label = document.createElement('div');
+    label.style.fontSize='16px'; label.style.fontWeight='800'; label.textContent = item.label; tleft.appendChild(label);
+    const cat = document.createElement('div'); cat.style.fontSize='12px'; cat.style.opacity='0.85'; cat.textContent = 'Категорія: '+item.meta; tleft.appendChild(cat);
+    title.appendChild(tleft);
+    const check = document.createElement('label'); check.style.display='flex'; check.style.alignItems='center'; check.style.gap='6px';
+    const inp = document.createElement('input'); inp.type='checkbox'; inp.checked=item.done; inp.onchange = ()=> toggleDone(selectedDay,item.id);
+    check.appendChild(inp); check.appendChild(document.createTextNode('Зроблено'));
+    title.appendChild(check);
+    mid.appendChild(title);
+    const ta = document.createElement('textarea'); ta.rows=2; ta.placeholder='Нотатки...'; ta.value = item.notes || '';
+    ta.oninput = (e)=> setNotes(selectedDay,item.id,e.target.value);
+    mid.appendChild(ta);
+    wrap.appendChild(mid);
+
+    const right = document.createElement('div'); right.style.width='150px'; right.style.display='flex'; right.style.flexDirection='column'; right.style.alignItems='center'; right.style.gap='8px';
+    if(item.photo){ const img = document.createElement('img'); img.src=item.photo; img.className='photo'; right.appendChild(img); } else { const ph = document.createElement('div'); ph.className='photo'; ph.textContent='Фото'; ph.style.display='flex'; ph.style.alignItems='center'; ph.style.justifyContent='center'; right.appendChild(ph);}
+    const file = document.createElement('input'); file.type='file'; file.accept='image/*'; file.onchange = (e)=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=> setPhoto(selectedDay,item.id,r.result); r.readAsDataURL(f); };
+    right.appendChild(file);
+    wrap.appendChild(right);
+
+    container.appendChild(wrap);
+  });
+}
+
+function renderWeekTable(){
+  const tbody = document.getElementById('weekBody'); tbody.innerHTML='';
+  const headerRow = document.querySelector('#weekTable thead tr'); headerRow.innerHTML = '<th class=\"pink\">Час / День</th>' + days.map(d=>`<th class=\"pink\">${capitalize(d)}</th>`).join('');
+  const rows = DEFAULT_SCHEDULE.monday;
+  rows.forEach((slot, idx)=>{
+    const tr = document.createElement('tr');
+    const tdTime = document.createElement('td'); tdTime.className='pink'; tdTime.style.fontWeight='800'; tdTime.textContent = slot.time + ' 🧌'; tr.appendChild(tdTime);
+    days.forEach(d=>{
+      const cell = document.createElement('td');
+      const item = state.schedule[d][idx];
+      if(item){
+        if(item.meta==='train') cell.className='train';
+        if(item.meta==='food' || item.meta==='rest') cell.classList.add('foodrest');
+        cell.textContent = item.label;
+      }
+      tr.appendChild(cell);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function render(){ renderDays(); renderSlots(); renderWeekTable(); }
+
+render();
+
+// ========== Install (PWA) handling ==========
+
+let deferredPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.style.display = 'inline-block';
+});
+installBtn.onclick = async ()=>{
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBtn.style.display='none';
+  } else {
+    alert('Щоб встановити: відкрий меню браузера → Додати на головний екран (Add to Home screen) або скористайся geethug.');
+  }
+};
+
+// Toggle ears visibility
+const toggleEarsBtn = document.getElementById('toggleEars');
+toggleEarsBtn.onclick = ()=>{
+  const ears = document.querySelector('.ears');
+  if(ears.style.display==='none'){ ears.style.display='block'; toggleEarsBtn.textContent='Вуха ON'; }
+  else { ears.style.display='none'; toggleEarsBtn.textContent='Вуха OFF'; }
+};
+
+// ========== Service Worker (inline via Blob) ==========
+if('serviceWorker' in navigator){
+  const swCode = `
+    const CACHE_NAME = 'shrek-schedule-cache-v1';
+    const FILES = ['/', location.pathname];
+    self.addEventListener('install', (e)=>{ e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(FILES))); self.skipWaiting(); });
+    self.addEventListener('activate', (e)=>{ e.waitUntil(self.clients.claim()); });
+    self.addEventListener('fetch', (e)=>{ e.respondWith(caches.match(e.request).then(r=>r || fetch(e.request).catch(()=>caches.match('/')))); });
+  `;
+  const blob = new Blob([swCode], {type:'application/javascript'});
+  const swUrl = URL.createObjectURL(blob);
+  navigator.serviceWorker.register(swUrl).then(()=>console.log('Service Worker registered (blob)')).catch(()=>console.warn('SW register failed'));
+}
+
+// ========== CSV export helper ==========
+function exportCSV(){
+  const rows = [];
+  days.forEach(d=>{ state.schedule[d].forEach(item=> rows.push([d,item.time,item.label,item.meta,item.done?1:0,item.notes?item.notes.replace(/\\n/g,' ') : ''])); });
+  const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\\n');
+  const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='shrek_schedule.csv'; a.click(); URL.revokeObjectURL(url);
+}
+const foot = document.querySelector('footer'); const expBtn = document.createElement('button'); expBtn.textContent='Експорт CSV'; expBtn.className='install-btn'; expBtn.style.marginLeft='12px'; expBtn.onclick=exportCSV; foot.appendChild(expBtn);
+
+// ========== Accessibility: save state periodically ==========
+window.addEventListener('beforeunload', ()=> saveState(state));
+setInterval(()=> saveState(state), 5000);
+
+</script>
+</body>
+</html>
